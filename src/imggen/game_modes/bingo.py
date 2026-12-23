@@ -130,113 +130,64 @@ def draw_line(
                 continue
 
 
-def detect_bingo(
+def get_bingo_lines(grid_size: int) -> list[list[tuple[int, int]]]:
+    size = range(grid_size)
+    rows = [[(i, j) for j in size] for i in size]
+    columns = [[(j, i) for j in size] for i in size]
+    diagonals = [
+        [(i, i) for i in size],
+        [(i, grid_size - i - 1) for i in size],
+    ]
+    return rows + columns + diagonals
+
+
+def detect_bingos(
     grid_size: int,
     items: list[dict[str, Any]],
+    team_names: list[str],
+) -> list[tuple[list[tuple[int, int]], list[str]]]:
+    completed: dict[tuple[int, int], set[str]] = {}
+    for item in items:
+        teams = {team for team, value in item.get("completed", {}).items() if value}
+        completed.setdefault((item["row"], item["column"]), set()).update(teams)
+
+    bingos = []
+    for line in get_bingo_lines(grid_size):
+        winners = [
+            team
+            for team in team_names
+            if all(team in completed.get(cell, set()) for cell in line)
+        ]
+        if winners:
+            bingos.append((line, winners))
+
+    return bingos
+
+
+def draw_bingos(
+    bingos: list[tuple[list[tuple[int, int]], list[str]]],
     draw: ImageDraw.ImageDraw,
     grid_params: dict[str, int],
     teams: dict[str, dict[str, Any]],
-) -> str | None:
-    team_names = list(teams.keys())
+) -> None:
+    padding = grid_params["padding"]
+    border_width = grid_params["border_width"]
+    cell_distance = grid_params["cell_width"] + grid_params["line_width"]
 
-    grid = {
-        team: [[False] * grid_size for _ in range(grid_size)] for team in team_names
-    }
+    for line, winners in bingos:
+        (start_row, start_column), (end_row, end_column) = line[0], line[-1]
 
-    for item in items:
-        if item["row"] + 1 > grid_size or item["column"] + 1 > grid_size:
-            continue
-
-        row = item["row"]
-        column = item["column"]
-
-        if "completed" in item:
-            for team, value in item.get("completed", {}).items():
-                if value and team in grid:
-                    grid[team][row][column] = True
-
-    def calculate_cell_coordinates(row: int, column: int) -> tuple[int, int]:
-        x = int(
-            column * grid_params["cell_width"]
-            + grid_params["border_width"]
-            + (grid_params["line_width"] * column)
-        )
-        y = int(
-            row * grid_params["cell_width"]
-            + grid_params["border_width"]
-            + (grid_params["line_width"] * row)
-        )
-        return x, y
-
-    for team_name in team_names:
-        team_grid = grid[team_name]
-        team = teams[team_name]
-
-        team_color = str(team["color"])
-
-        for i in range(grid_size):
-            if all(team_grid[i]):
-                start_x, start_y = calculate_cell_coordinates(i, 0)
-                end_x, end_y = calculate_cell_coordinates(i, grid_size - 1)
-                if grid_size > 1:
-                    draw_bingo_line(
-                        draw,
-                        start_x,
-                        start_y,
-                        end_x,
-                        end_y,
-                        grid_params["cell_width"],
-                        team_color,
-                        grid_params["padding"],
-                    )
-                return team_name
-
-            if all(row[i] for row in team_grid):
-                start_x, start_y = calculate_cell_coordinates(0, i)
-                end_x, end_y = calculate_cell_coordinates(grid_size - 1, i)
-                draw_bingo_line(
-                    draw,
-                    start_x,
-                    start_y,
-                    end_x,
-                    end_y,
-                    grid_params["cell_width"],
-                    team_color,
-                    grid_params["padding"],
-                )
-                return team_name
-
-        if all(team_grid[i][i] for i in range(grid_size)):
-            start_x, start_y = calculate_cell_coordinates(0, 0)
-            end_x, end_y = calculate_cell_coordinates(grid_size - 1, grid_size - 1)
+        for team_name in winners:
             draw_bingo_line(
                 draw,
-                start_x,
-                start_y,
-                end_x,
-                end_y,
+                border_width + start_column * cell_distance,
+                border_width + start_row * cell_distance,
+                border_width + end_column * cell_distance,
+                border_width + end_row * cell_distance,
                 grid_params["cell_width"],
-                team_color,
-                grid_params["padding"],
+                str(teams[team_name]["color"]),
+                padding,
             )
-            return team_name
-
-        if all(team_grid[i][grid_size - i - 1] for i in range(grid_size)):
-            start_x, start_y = calculate_cell_coordinates(0, grid_size - 1)
-            end_x, end_y = calculate_cell_coordinates(grid_size - 1, 0)
-            draw_bingo_line(
-                draw,
-                start_x,
-                start_y,
-                end_x,
-                end_y,
-                grid_params["cell_width"],
-                team_color,
-                grid_params["padding"],
-            )
-            return team_name
-
-    return None
 
 
 class BingoGameMode(GameMode):
@@ -394,11 +345,13 @@ class BingoGameMode(GameMode):
         if context.grid_params is None:
             return None
 
-        winner = detect_bingo(
-            context.grid_size,
-            context.items,
-            context.draw,
-            context.grid_params,
-            context.teams,
-        )
-        return [winner] if winner else None
+        team_names = list(context.teams.keys())
+        bingos = detect_bingos(context.grid_size, context.items, team_names)
+
+        if context.grid_size > 1:
+            draw_bingos(bingos, context.draw, context.grid_params, context.teams)
+
+        winners = [
+            team for team in team_names if any(team in teams for _, teams in bingos)
+        ]
+        return winners or None
