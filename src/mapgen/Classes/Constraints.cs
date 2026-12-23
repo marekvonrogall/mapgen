@@ -13,7 +13,7 @@ namespace MapService.Classes
     {
         public static readonly List<string> DifficultyOrder = new() { "very easy", "easy", "medium", "hard", "very hard" };
         public static readonly List<string> DefaultDifficulties = new() { "easy", "medium", "hard" };
-        public static readonly string[] ValidGameModes = { "Bingo", "Lockout", "Race" };
+        public static readonly string[] ValidGameModes = { "Bingo", "Lockout" };
         public static readonly string[] ValidPlacementModes = { "random", "circular", "flipped", "lines" };
         public static readonly int MaxTeamCount = 4;
         
@@ -46,11 +46,6 @@ namespace MapService.Classes
             
             var constraintsMap = new Dictionary<string, ConstraintEntry>
             {
-                {
-                    "race_skips",
-                    new ConstraintEntry
-                        { Value = requestConstraints?.RaceSkips, AllowedModes = new List<string> { "Race" } }
-                },
                 {
                     "min_padding",
                     new ConstraintEntry
@@ -99,78 +94,78 @@ namespace MapService.Classes
                 {
                     "max_items_per_group",
                     new ConstraintEntry
-                        { Value = requestConstraints?.MaxItemsPerGroup, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.MaxItemsPerGroup, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "max_items_per_material",
                     new ConstraintEntry
-                        { Value = requestConstraints?.MaxItemsPerMaterial, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.MaxItemsPerMaterial, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "max_items_per_category",
                     new ConstraintEntry
-                        { Value = requestConstraints?.MaxItemsPerCategory, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.MaxItemsPerCategory, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "blacklisted_items",
                     new ConstraintEntry
-                        { Value = requestConstraints?.BlacklistedItems, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.BlacklistedItems, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "blacklisted_groups",
                     new ConstraintEntry
-                        { Value = requestConstraints?.BlacklistedGroups, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.BlacklistedGroups, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "blacklisted_materials",
                     new ConstraintEntry
                     {
-                        Value = requestConstraints?.BlacklistedMaterials, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" }
+                        Value = requestConstraints?.BlacklistedMaterials, AllowedModes = new List<string> { "Bingo", "Lockout" }
                     }
                 },
                 {
                     "blacklisted_categories",
                     new ConstraintEntry
                     {
-                        Value = requestConstraints?.BlacklistedCategories, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" }
+                        Value = requestConstraints?.BlacklistedCategories, AllowedModes = new List<string> { "Bingo", "Lockout" }
                     }
                 },
                 {
                     "must_pass_all_blacklists",
                     new ConstraintEntry
                     {
-                        Value = requestConstraints?.MustPassAllBlacklists, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" }
+                        Value = requestConstraints?.MustPassAllBlacklists, AllowedModes = new List<string> { "Bingo", "Lockout" }
                     }
                 },
                 {
                     "whitelisted_items",
                     new ConstraintEntry
-                        { Value = requestConstraints?.WhitelistedItems, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.WhitelistedItems, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "whitelisted_groups",
                     new ConstraintEntry
-                        { Value = requestConstraints?.WhitelistedGroups, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" } }
+                        { Value = requestConstraints?.WhitelistedGroups, AllowedModes = new List<string> { "Bingo", "Lockout" } }
                 },
                 {
                     "whitelisted_materials",
                     new ConstraintEntry
                     {
-                        Value = requestConstraints?.WhitelistedMaterials, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" }
+                        Value = requestConstraints?.WhitelistedMaterials, AllowedModes = new List<string> { "Bingo", "Lockout" }
                     }
                 },
                 {
                     "whitelisted_categories",
                     new ConstraintEntry
                     {
-                        Value = requestConstraints?.WhitelistedCategories, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" }
+                        Value = requestConstraints?.WhitelistedCategories, AllowedModes = new List<string> { "Bingo", "Lockout" }
                     }
                 },
                 {
                     "must_pass_all_whitelists",
                     new ConstraintEntry
                     {
-                        Value = requestConstraints?.MustPassAllWhitelists, AllowedModes = new List<string> { "Bingo", "Lockout", "Race" }
+                        Value = requestConstraints?.MustPassAllWhitelists, AllowedModes = new List<string> { "Bingo", "Lockout" }
                     }
                 }
             };

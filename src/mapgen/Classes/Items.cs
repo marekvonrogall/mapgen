@@ -5,45 +5,26 @@ namespace MapService.Classes
 {
     public class ItemSettings
     {
-        private static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
+        public required HashSet<string> WhitelistedItems { get; init; }
+        public required HashSet<string> WhitelistedGroups { get; init; }
+        public required HashSet<string> WhitelistedMaterials { get; init; }
+        public required HashSet<string> WhitelistedCategories { get; init; }
 
-        public List<string> WhitelistedItems { get; init; } = new();
-        public List<string> WhitelistedGroups { get; init; } = new();
-        public List<string> WhitelistedMaterials { get; init; } = new();
-        public List<string> WhitelistedCategories { get; init; } = new();
+        public required HashSet<string> BlacklistedItems { get; init; }
+        public required HashSet<string> BlacklistedGroups { get; init; }
+        public required HashSet<string> BlacklistedMaterials { get; init; }
+        public required HashSet<string> BlacklistedCategories { get; init; }
 
-        public List<string> BlacklistedItems { get; init; } = new();
-        public List<string> BlacklistedGroups { get; init; } = new();
-        public List<string> BlacklistedMaterials { get; init; } = new();
-        public List<string> BlacklistedCategories { get; init; } = new();
+        public Dictionary<string, int> GroupCounts { get; } = new();
+        public Dictionary<string, int> MaterialCounts { get; } = new();
+        public Dictionary<string, int> CategoryCounts { get; } = new();
 
-        public Dictionary<string, int> GroupCounts { get; init; } = new();
-        public Dictionary<string, int> MaterialCounts { get; init; } = new();
-        public Dictionary<string, int> CategoryCounts { get; init; } = new();
+        public int MaxItemsPerGroup { get; init; }
+        public int MaxItemsPerMaterial { get; init; }
+        public int MaxItemsPerCategory { get; init; }
 
-        public int? MaxItemsPerGroup { get; init; }
-        public int? MaxItemsPerMaterial { get; init; }
-        public int? MaxItemsPerCategory { get; init; }
-
-        public bool? MustPassAllWhitelists { get; init; }
-        public bool? MustPassAllBlacklists { get; init; }
-
-        public HashSet<string> WhitelistedItemsSet => new(WhitelistedItems, Comparer);
-        public HashSet<string> WhitelistedGroupsSet => new(WhitelistedGroups, Comparer);
-        public HashSet<string> WhitelistedMaterialsSet => new(WhitelistedMaterials, Comparer);
-        public HashSet<string> WhitelistedCategoriesSet => new(WhitelistedCategories, Comparer);
-
-        public HashSet<string> BlacklistedItemsSet => new(BlacklistedItems, Comparer);
-        public HashSet<string> BlacklistedGroupsSet => new(BlacklistedGroups, Comparer);
-        public HashSet<string> BlacklistedMaterialsSet => new(BlacklistedMaterials, Comparer);
-        public HashSet<string> BlacklistedCategoriesSet => new(BlacklistedCategories, Comparer);
-
-        public int MaxItemsPerGroupOrDefault => MaxItemsPerGroup ?? 1;
-        public int MaxItemsPerMaterialOrDefault => MaxItemsPerMaterial ?? 1;
-        public int MaxItemsPerCategoryOrDefault => MaxItemsPerCategory ?? 0;
-
-        public bool MustPassAllWhitelistsOrDefault => MustPassAllWhitelists ?? false;
-        public bool MustPassAllBlacklistsOrDefault => MustPassAllBlacklists ?? false;
+        public bool MustPassAllWhitelists { get; init; }
+        public bool MustPassAllBlacklists { get; init; }
     }
 
     public static class Items
@@ -135,77 +116,85 @@ namespace MapService.Classes
             return (difficulty, null);
         }
 
-        private static (List<BingoItemDto>? BaseCandidates, List<string>? Errors) GetBaseCandidates(
-            List<BingoItemDto> bingoItems, ItemSettings itemSettings, SettingsDto settings,
-            HashSet<string> selectedItems)
+        private static HashSet<string> ToSet(List<string>? values)
         {
-            var baseCandidates = bingoItems
-                // Item Version & Duplicates    
+            return new HashSet<string>(values ?? [], StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static List<bool> GetListMatches(BingoItemDto item, HashSet<string> items,
+            HashSet<string> materials, HashSet<string> groups, HashSet<string> categories)
+        {
+            var matches = new List<bool>();
+
+            if (items.Count > 0)
+                matches.Add(items.Contains(item.Id) || items.Contains(item.Name));
+
+            if (materials.Count > 0 && !string.IsNullOrEmpty(item.Material))
+                matches.Add(materials.Contains(item.Material));
+
+            if (groups.Count > 0)
+                matches.Add(item.Groups.Any(groups.Contains));
+
+            if (categories.Count > 0)
+                matches.Add(item.Categories.Any(categories.Contains));
+
+            return matches;
+        }
+
+        private static bool PassesWhitelists(BingoItemDto item, ItemSettings itemSettings)
+        {
+            var matches = GetListMatches(item, itemSettings.WhitelistedItems, itemSettings.WhitelistedMaterials,
+                itemSettings.WhitelistedGroups, itemSettings.WhitelistedCategories);
+
+            if (matches.Count == 0)
+                return true;
+
+            return itemSettings.MustPassAllWhitelists
+                ? matches.All(x => x)
+                : matches.Any(x => x);
+        }
+
+        private static bool PassesBlacklists(BingoItemDto item, ItemSettings itemSettings)
+        {
+            var matches = GetListMatches(item, itemSettings.BlacklistedItems, itemSettings.BlacklistedMaterials,
+                itemSettings.BlacklistedGroups, itemSettings.BlacklistedCategories);
+
+            if (matches.Count == 0)
+                return true;
+
+            return itemSettings.MustPassAllBlacklists
+                ? !matches.All(x => x)
+                : !matches.Any(x => x);
+        }
+
+        private static List<BingoItemDto> GetAllowedItems(List<BingoItemDto> bingoItems, ItemSettings itemSettings,
+            SettingsDto settings)
+        {
+            return bingoItems
                 .Where(item => item.Difficulty != "unobtainable")
                 .Where(item => GameVersion.VersionIsSmallerOrEqual(settings.GameVersion!, item.Version))
+                .Where(item => PassesWhitelists(item, itemSettings))
+                .Where(item => PassesBlacklists(item, itemSettings))
+                .ToList();
+        }
+
+        private static (List<BingoItemDto>? BaseCandidates, List<string>? Errors) GetBaseCandidates(
+            List<BingoItemDto> allowedItems, ItemSettings itemSettings, HashSet<string> selectedItems)
+        {
+            var baseCandidates = allowedItems
+                // Duplicates
                 .Where(item => !selectedItems.Contains(item.Name))
-                // Whitelist
-                .Where(item =>
-                {
-                    var checks = new List<bool>();
-
-                    if (itemSettings.WhitelistedItemsSet.Count > 0)
-                        checks.Add(itemSettings.WhitelistedItemsSet.Contains(item.Id) ||
-                                   itemSettings.WhitelistedItemsSet.Contains(item.Name));
-
-                    if (itemSettings.WhitelistedMaterialsSet.Count > 0 && !string.IsNullOrEmpty(item.Material))
-                        checks.Add(itemSettings.WhitelistedMaterialsSet.Contains(item.Material));
-
-                    if (itemSettings.WhitelistedGroupsSet.Count > 0)
-                        checks.Add(item.Groups.Any(g => itemSettings.WhitelistedGroupsSet.Contains(g)));
-
-                    if (itemSettings.WhitelistedCategoriesSet.Count > 0)
-                        checks.Add(item.Categories.Any(c => itemSettings.WhitelistedCategoriesSet.Contains(c)));
-
-                    if (checks.Count == 0)
-                        return true;
-
-                    return itemSettings.MustPassAllWhitelistsOrDefault
-                        ? checks.All(x => x)
-                        : checks.Any(x => x);
-                })
-                // Blacklist
-                .Where(item =>
-                {
-                    var checks = new List<bool>();
-
-                    if (itemSettings.BlacklistedItemsSet.Count > 0)
-                        checks.Add(itemSettings.BlacklistedItemsSet.Contains(item.Id) ||
-                                   itemSettings.BlacklistedItemsSet.Contains(item.Name));
-
-                    if (itemSettings.BlacklistedMaterialsSet.Count > 0 && !string.IsNullOrEmpty(item.Material))
-                        checks.Add(itemSettings.BlacklistedMaterialsSet.Contains(item.Material));
-
-                    if (itemSettings.BlacklistedGroupsSet.Count > 0)
-                        checks.Add(item.Groups.Any(g => itemSettings.BlacklistedGroupsSet.Contains(g)));
-
-                    if (itemSettings.BlacklistedCategoriesSet.Count > 0)
-                        checks.Add(item.Categories.Any(c => itemSettings.BlacklistedCategoriesSet.Contains(c)));
-
-                    if (checks.Count == 0)
-                        return true;
-
-                    return itemSettings.MustPassAllBlacklistsOrDefault
-                        ? !checks.All(x => x)
-                        : !checks.Any(x => x);
-                })
                 // Group / Material / Category count
                 .Where(item =>
                 {
-                    bool groupOk = itemSettings.MaxItemsPerGroupOrDefault == 0 || item.Groups.All(g =>
-                        itemSettings.GroupCounts.GetValueOrDefault(g, 0) < itemSettings.MaxItemsPerGroupOrDefault);
-                    bool materialOk = itemSettings.MaxItemsPerMaterialOrDefault == 0 ||
+                    bool groupOk = itemSettings.MaxItemsPerGroup == 0 || item.Groups.All(g =>
+                        itemSettings.GroupCounts.GetValueOrDefault(g, 0) < itemSettings.MaxItemsPerGroup);
+                    bool materialOk = itemSettings.MaxItemsPerMaterial == 0 ||
                                       string.IsNullOrEmpty(item.Material) ||
                                       itemSettings.MaterialCounts.GetValueOrDefault(item.Material, 0) <
-                                      itemSettings.MaxItemsPerMaterialOrDefault;
-                    bool categoryOk = itemSettings.MaxItemsPerCategoryOrDefault == 0 || item.Categories.All(c =>
-                        itemSettings.CategoryCounts.GetValueOrDefault(c, 0) <
-                        itemSettings.MaxItemsPerCategoryOrDefault);
+                                      itemSettings.MaxItemsPerMaterial;
+                    bool categoryOk = itemSettings.MaxItemsPerCategory == 0 || item.Categories.All(c =>
+                        itemSettings.CategoryCounts.GetValueOrDefault(c, 0) < itemSettings.MaxItemsPerCategory);
                     return groupOk && materialOk && categoryOk;
                 })
                 .ToList();
@@ -285,6 +274,7 @@ namespace MapService.Classes
         private static (List<ResponseItemDto>? Items, List<string>? Errors) GetGridItems(List<BingoItemDto> bingoItems,
             ItemSettings itemSettings, SettingsDto settings, Dictionary<int, List<int>> ringDifficultyMap)
         {
+            var allowedItems = GetAllowedItems(bingoItems, itemSettings, settings);
             var items = new List<ResponseItemDto>();
             var selectedItems = new HashSet<string>();
             var random = Random.Shared;
@@ -298,7 +288,7 @@ namespace MapService.Classes
                 {
                     // item selection
                     var (baseCandidates, baseCandidateErrors) = GetBaseCandidates(
-                        bingoItems, itemSettings, settings, selectedItems);
+                        allowedItems, itemSettings, selectedItems);
 
                     if (baseCandidateErrors is not null)
                         return (null, baseCandidateErrors);
@@ -356,22 +346,22 @@ namespace MapService.Classes
             // item Settings
             var itemSettings = new ItemSettings
             {
-                WhitelistedItems = constraints.WhitelistedItems ?? new List<string>(),
-                WhitelistedGroups = constraints.WhitelistedGroups ?? new List<string>(),
-                WhitelistedMaterials = constraints.WhitelistedMaterials ?? new List<string>(),
-                WhitelistedCategories = constraints.WhitelistedCategories ?? new List<string>(),
+                WhitelistedItems = ToSet(constraints.WhitelistedItems),
+                WhitelistedGroups = ToSet(constraints.WhitelistedGroups),
+                WhitelistedMaterials = ToSet(constraints.WhitelistedMaterials),
+                WhitelistedCategories = ToSet(constraints.WhitelistedCategories),
 
-                BlacklistedItems = constraints.BlacklistedItems ?? new List<string>(),
-                BlacklistedGroups = constraints.BlacklistedGroups ?? new List<string>(),
-                BlacklistedMaterials = constraints.BlacklistedMaterials ?? new List<string>(),
-                BlacklistedCategories = constraints.BlacklistedCategories ?? new List<string>(),
+                BlacklistedItems = ToSet(constraints.BlacklistedItems),
+                BlacklistedGroups = ToSet(constraints.BlacklistedGroups),
+                BlacklistedMaterials = ToSet(constraints.BlacklistedMaterials),
+                BlacklistedCategories = ToSet(constraints.BlacklistedCategories),
 
-                MaxItemsPerGroup = constraints.MaxItemsPerGroup,
-                MaxItemsPerMaterial = constraints.MaxItemsPerMaterial,
-                MaxItemsPerCategory = constraints.MaxItemsPerCategory,
+                MaxItemsPerGroup = constraints.MaxItemsPerGroup ?? 1,
+                MaxItemsPerMaterial = constraints.MaxItemsPerMaterial ?? 1,
+                MaxItemsPerCategory = constraints.MaxItemsPerCategory ?? 0,
 
-                MustPassAllWhitelists = constraints.MustPassAllWhitelists,
-                MustPassAllBlacklists = constraints.MustPassAllBlacklists
+                MustPassAllWhitelists = constraints.MustPassAllWhitelists ?? false,
+                MustPassAllBlacklists = constraints.MustPassAllBlacklists ?? false
             };
 
             switch (settings.GameMode!.ToLower())

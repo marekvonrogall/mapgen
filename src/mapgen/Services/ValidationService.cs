@@ -17,7 +17,7 @@ namespace MapService.Services
                 string gameMode = settings?.GameMode?.ToLower() ?? "bingo";
                 bool validGameMode = Constraints.ValidGameModes.Contains(gameMode, StringComparer.OrdinalIgnoreCase);
                 if (!validGameMode)
-                    mapgenErrors.Add("Invalid game mode. Accepted values are bingo, lockout & race.");
+                    mapgenErrors.Add("Invalid game mode. Accepted values are bingo & lockout.");
 
                 // Game Version
                 string gameVersion = settings?.GameVersion ?? JsonData.LatestGameVersion();
@@ -51,7 +51,7 @@ namespace MapService.Services
                 // Assign default placements
                 try
                 {
-                    if (gameMode is "bingo" or "race")
+                    if (gameMode == "bingo")
                     {
                         defaultPlacements = Placements.AssignDefaultPlacements(specifiedTeamCount, teams);
                     }
@@ -84,7 +84,7 @@ namespace MapService.Services
 
                     // Validate Team Placement
                     var placement = defaultPlacements.GetValueOrDefault(team.Name);
-                    if (gameMode is "bingo" or "race")
+                    if (gameMode == "bingo")
                     {
                         placement = team.Placement?.ToLower() ?? placement;
 
@@ -123,7 +123,7 @@ namespace MapService.Services
 
                 // Validate All Team Placements
                 var placementList = normalizedTeams.Select(t => t.Placement!).ToList();
-                if (gameMode is "bingo" or "race")
+                if (gameMode == "bingo")
                 {
                     bool validCombination =
                         Placements.ValidPlacementCombinations.TryGetValue(specifiedTeamCount, out var allowedSets) &&
