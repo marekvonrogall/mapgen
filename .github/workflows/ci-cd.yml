@@ -33,28 +33,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.PACKAGE_ACCESS_TOKEN }}
 
-      - name: Set up Docker Compose
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y docker-compose
-          
-      - name: Set Timeout for Docker Push
-        run: |
-          export DOCKER_CLIENT_TIMEOUT=800
-          export COMPOSE_HTTP_TIMEOUT=800
-          
       - name: Build Docker Image
         run: |
-          docker-compose -f docker-compose-build.yml build
+          docker compose -f docker-compose-build.yml build
 
       - name: Push Docker Image to GHCR
         run: |
-          docker-compose -f docker-compose-build.yml push
+          docker compose -f docker-compose-build.yml push
 
   deploy:
     name: Deploy to Remote Server
     runs-on: ubuntu-latest
     needs: build-and-push
+    if: github.ref == 'refs/heads/main'
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -77,8 +68,8 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=no root@${{ secrets.DROPLET_IP }} << 'EOF'
             cd /root/deployment
-            docker-compose -f docker-compose-deploy.yml pull
-            docker-compose -f docker-compose-deploy.yml down
-            docker-compose -f docker-compose-deploy.yml up -d
+            docker compose -f docker-compose-deploy.yml pull
+            docker compose -f docker-compose-deploy.yml down
+            docker compose -f docker-compose-deploy.yml up -d
           EOF
           
