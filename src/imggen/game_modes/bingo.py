@@ -282,7 +282,7 @@ class BingoGameMode(GameMode):
             texture_image = texture_image.resize(
                 (x1 - x0, y1 - y0), resample=Image.Resampling.NEAREST
             )
-            context.image.paste(texture_image, (x0, y0), texture_image)
+            context.image.alpha_composite(texture_image, (x0, y0))
 
             if completed_teams:
                 for completed_team in completed_teams:
