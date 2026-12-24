@@ -5,38 +5,24 @@ from PIL import Image, ImageDraw
 
 from .base import GameMode, GameModeContext, RenderResult
 
+MIN_BINGO_LINE_WIDTH = 4
+
 
 def draw_bingo_line(
     draw: ImageDraw.ImageDraw,
-    start_cell_x: int,
-    start_cell_y: int,
-    end_cell_x: int,
-    end_cell_y: int,
-    cell_width: int,
+    start_x: int,
+    start_y: int,
+    end_x: int,
+    end_y: int,
+    width: int,
     color: str,
-    padding: int,
 ) -> None:
-    cx1 = start_cell_x + cell_width // 2
-    cy1 = start_cell_y + cell_width // 2
-    cx2 = end_cell_x + cell_width // 2
-    cy2 = end_cell_y + cell_width // 2
+    steps = max(abs(end_x - start_x), abs(end_y - start_y))
 
-    draw.line(
-        [(cx1, cy1), (cx2, cy2)],
-        fill=color,
-        width=padding,
-    )
-
-    r = padding // 2
-
-    draw.ellipse(
-        [cx1 - r, cy1 - r, cx1 + r, cy1 + r],
-        fill=color,
-    )
-    draw.ellipse(
-        [cx2 - r, cy2 - r, cx2 + r, cy2 + r],
-        fill=color,
-    )
+    for step in range(steps + 1):
+        x = start_x + (end_x - start_x) * step // steps
+        y = start_y + (end_y - start_y) * step // steps
+        draw.ellipse([x, y, x + width - 1, y + width - 1], fill=color)
 
 
 def draw_line(
@@ -170,9 +156,12 @@ def draw_bingos(
     grid_params: dict[str, int],
     teams: dict[str, dict[str, Any]],
 ) -> None:
-    padding = grid_params["padding"]
-    border_width = grid_params["border_width"]
-    cell_distance = grid_params["cell_width"] + grid_params["line_width"]
+    cell_width = grid_params["cell_width"]
+    cell_distance = cell_width + grid_params["line_width"]
+
+    width = max(grid_params["line_width"], MIN_BINGO_LINE_WIDTH)
+    width -= (cell_width - width) % 2
+    offset = grid_params["border_width"] + (cell_width - width) // 2
 
     for line, winners in bingos:
         (start_row, start_column), (end_row, end_column) = line[0], line[-1]
@@ -180,13 +169,12 @@ def draw_bingos(
         for team_name in winners:
             draw_bingo_line(
                 draw,
-                border_width + start_column * cell_distance,
-                border_width + start_row * cell_distance,
-                border_width + end_column * cell_distance,
-                border_width + end_row * cell_distance,
-                grid_params["cell_width"],
+                offset + start_column * cell_distance,
+                offset + start_row * cell_distance,
+                offset + end_column * cell_distance,
+                offset + end_row * cell_distance,
+                width,
                 str(teams[team_name]["color"]),
-                padding,
             )
 
 
